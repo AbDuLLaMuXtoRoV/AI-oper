@@ -1,0 +1,48 @@
+{
+  "company": "City Taxi",
+  "serviceArea": "",
+  "countryCodes": "",
+  "mapCenter": null,
+  "mapZoom": 12,
+  "greeting": "Hello! This is City Taxi. Where should we pick you up?",
+  "currency": "USD",
+  "roundTo": 0.1,
+  "carTypes": {
+    "economy": {
+      "label": "Economy",
+      "description": "affordable everyday sedan",
+      "seats": 4,
+      "base": 2.0,
+      "perKm": 0.8,
+      "perMin": 0.2,
+      "minimum": 5.0
+    },
+    "comfort": {
+      "label": "Comfort",
+      "description": "newer, roomier sedan with more legroom",
+      "seats": 4,
+      "base": 3.0,
+      "perKm": 1.05,
+      "perMin": 0.25,
+      "minimum": 7.0
+    },
+    "business": {
+      "label": "Business",
+      "description": "premium car with a top-rated driver",
+      "seats": 3,
+      "base": 5.0,
+      "perKm": 1.8,
+      "perMin": 0.4,
+      "minimum": 12.0
+    },
+    "minivan": {
+      "label": "Minivan",
+      "description": "for groups and lots of luggage",
+      "seats": 7,
+      "base": 4.0,
+      "perKm": 1.3,
+      "perMin": 0.3,
+      "minimum": 9.0
+    }
+  }
+}

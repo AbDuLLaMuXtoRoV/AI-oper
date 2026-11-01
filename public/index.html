@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AI Taxi Operator</title>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <main class="layout">
+      <section class="chat" aria-label="Conversation with the AI operator">
+        <header class="chat-header">
+          <div>
+            <h1 id="company">AI Taxi Operator</h1>
+            <p class="subtle" id="model-line">AI operator</p>
+          </div>
+          <button id="new-order" class="ghost" type="button">New order</button>
+        </header>
+
+        <div id="messages" class="messages" aria-live="polite"></div>
+
+        <div class="toolbar">
+          <button id="gps" class="chip" type="button" title="Send your current location as the pickup point">📍 Use my location</button>
+          <button id="call-mode" class="chip" type="button" aria-pressed="false" title="Speak replies aloud and listen for your answer, like a phone call">📞 Call mode</button>
+          <label class="lang">
+            <span class="sr-only">Speech language</span>
+            <select id="lang" title="Language for voice input and spoken replies"></select>
+          </label>
+        </div>
+
+        <form id="composer" class="composer">
+          <button id="mic" class="icon-btn" type="button" title="Speak instead of typing" aria-label="Speak">🎤</button>
+          <input id="input" type="text" autocomplete="off" placeholder="Type your message…" aria-label="Message" />
+          <button id="send" class="send" type="submit">Send</button>
+        </form>
+      </section>
+
+      <section class="map-wrap" id="map-wrap" aria-label="Map and order details">
+        <div id="map"></div>
+        <div class="map-hint" id="map-hint">
+          <span id="map-hint-text">Tap the map to set a pickup or destination. Drag the A and B pins to adjust them.</span>
+          <button type="button" class="link" id="map-hint-cancel" hidden>Cancel</button>
+        </div>
+        <aside class="order-card" id="order-card">
+          <div class="order-head">
+            <h2>Order</h2>
+            <span class="status" id="status">Collecting details</span>
+          </div>
+          <ul class="fields">
+            <li data-field="pickup"><span class="dot a">A</span><div><small>Pickup</small><b>—</b></div><button type="button" class="link" data-choose="pickup">Choose on map</button></li>
+            <li data-field="destination"><span class="dot b">B</span><div><small>Destination</small><b>—</b></div><button type="button" class="link" data-choose="destination">Choose on map</button></li>
+            <li data-field="passengers"><span class="dot">👤</span><div><small>Passengers</small><b>—</b></div></li>
+            <li data-field="carType"><span class="dot">🚕</span><div><small>Car type</small><b>—</b></div></li>
+          </ul>
+          <div id="trip" class="trip" hidden>
+            <div class="price-row">
+              <div>
+                <small>Estimated fare</small>
+                <div class="price" id="price">—</div>
+              </div>
+              <div class="trip-meta" id="trip-meta"></div>
+            </div>
+            <ul class="classes" id="classes"></ul>
+          </div>
+          <div id="confirmed" class="confirmed" hidden></div>
+          <footer class="cost" id="cost" title="What this conversation has cost in Claude API usage so far">AI cost this conversation: $0.0000</footer>
+        </aside>
+      </section>
+    </main>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="/app.js"></script>
+  </body>
+</html>
