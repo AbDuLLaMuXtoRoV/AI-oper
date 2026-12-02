@@ -6,10 +6,17 @@
   "type": "module",
   "scripts": {
     "start": "node --watch --env-file-if-exists=.env server.js",
-    "test:geo": "node scripts/test-order-flow.js"
+    "test:geo": "node scripts/test-order-flow.js",
+    "test:phone": "node --env-file-if-exists=.env scripts/test-phone-call.js",
+    "asterisk-config": "node --env-file-if-exists=.env scripts/make-asterisk-config.js",
+    "telegram-setup": "node --env-file-if-exists=.env scripts/telegram-setup.js",
+    "laptop:asterisk": "npm run asterisk-config && wsl -d Ubuntu -u root -- bash deploy/laptop/install-asterisk.sh",
+    "office-package": "node scripts/make-office-package.js",
+    "test:speech": "node --env-file-if-exists=.env scripts/test-speech.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.3.0",
-    "express": "^5.3.0"
+    "express": "^5.3.0",
+    "microsoft-cognitiveservices-speech-sdk": "^1.53.0"
   }
 }

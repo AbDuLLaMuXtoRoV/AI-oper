@@ -1,16 +1,19 @@
 // Geocoding (OpenStreetMap Nominatim) and driving routes (OSRM).
-// Both are free public servers meant for light use: fine for a prototype,
-// swap for Google Maps / Mapbox / self-hosted before going to production.
+// By default these use the free public servers, which are for light use only.
+// In production, run both on your own computer with Uzbekistan's map data
+// (deploy/PHONE-SETUP.md, "Maps") and set NOMINATIM_URL and OSRM_URL.
 import { config } from "./config.js";
 
-const USER_AGENT = "ai-taxi-operator/0.1 (prototype)";
-const NOMINATIM = "https://nominatim.openstreetmap.org";
-const OSRM = "https://router.project-osrm.org";
+const USER_AGENT = "ai-taxi-operator/0.1";
+const NOMINATIM = config.maps.nominatimUrl.replace(/\/$/, "");
+const OSRM = config.maps.osrmUrl.replace(/\/$/, "");
+const PUBLIC_NOMINATIM = NOMINATIM.includes("nominatim.openstreetmap.org");
 
-// Nominatim's usage policy allows at most 1 request per second.
+// The public Nominatim server allows at most 1 request per second. Your own has no limit.
 let queue = Promise.resolve();
 let lastCall = 0;
 function throttled(fn) {
+  if (!PUBLIC_NOMINATIM) return fn();
   const run = queue.then(async () => {
     const wait = lastCall + 1100 - Date.now();
     if (wait > 0) await new Promise((r) => setTimeout(r, wait));
@@ -27,7 +30,7 @@ function throttled(fn) {
 const cache = new Map();
 
 async function nominatim(path, params) {
-  const url = new URL(path, NOMINATIM);
+  const url = new URL(`${NOMINATIM}${path}`);
   url.search = new URLSearchParams({
     format: "jsonv2",
     addressdetails: "1",

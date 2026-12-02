@@ -1,6 +1,13 @@
 import { config } from "./config.js";
 
-const money = new Intl.NumberFormat("en-US", { style: "currency", currency: config.currency });
+// Whole-number currencies (e.g. UZS with roundTo 500) show no decimals.
+const decimals = (config.roundTo || 1) >= 1 ? 0 : 2;
+const money = new Intl.NumberFormat(config.locale, {
+  style: "currency",
+  currency: config.currency,
+  minimumFractionDigits: decimals,
+  maximumFractionDigits: decimals,
+});
 
 export function formatMoney(amount) {
   return money.format(amount);

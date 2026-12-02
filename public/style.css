@@ -19,6 +19,7 @@
 }
 
 * { box-sizing: border-box; }
+[hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--text); }
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 
@@ -33,6 +34,7 @@ body { margin: 0; background: var(--bg); color: var(--text); }
 .msg { max-width: 85%; padding: 10px 13px; border-radius: var(--radius); line-height: 1.4; font-size: 14.5px; white-space: pre-wrap; }
 .msg.assistant { background: var(--bot); align-self: flex-start; border-bottom-left-radius: 4px; }
 .msg.user { background: var(--user); color: var(--user-ink); align-self: flex-end; border-bottom-right-radius: 4px; }
+.msg.note { align-self: center; max-width: 95%; background: none; color: var(--muted); font-size: 12.5px; text-align: center; padding: 4px 8px; }
 .msg.error { background: var(--err-bg); color: var(--err); align-self: stretch; max-width: none; font-size: 13px; }
 .msg.typing span { display: inline-block; width: 6px; height: 6px; margin: 0 2px; border-radius: 50%; background: var(--muted); animation: blink 1.2s infinite; }
 .msg.typing span:nth-child(2) { animation-delay: 0.2s; }
@@ -40,7 +42,7 @@ body { margin: 0; background: var(--bg); color: var(--text); }
 @keyframes blink { 0%, 80%, 100% { opacity: 0.25; } 40% { opacity: 1; } }
 
 .toolbar { display: flex; gap: 8px; flex-wrap: wrap; padding: 10px 14px 0; }
-.chip, .ghost, .lang select { font: inherit; font-size: 13px; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+.chip, .ghost, .select-chip select { font: inherit; font-size: 13px; border: 1px solid var(--line); background: var(--panel); color: var(--text); border-radius: 999px; padding: 6px 12px; cursor: pointer; }
 .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
 .ghost:hover, .chip:hover { border-color: #c7cad1; }
 
@@ -62,6 +64,7 @@ button:disabled { opacity: 0.5; cursor: default; }
 .status { font-size: 12px; padding: 3px 9px; border-radius: 999px; background: var(--bot); color: var(--muted); }
 .status.quoted { background: #fff7d6; color: #8a6400; }
 .status.confirmed { background: #dcfce7; color: #166534; }
+.confirmed.warn { background: var(--err-bg); color: var(--err); }
 
 .fields { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .fields li { display: flex; gap: 10px; align-items: center; min-width: 0; }
@@ -103,6 +106,42 @@ button:disabled { opacity: 0.5; cursor: default; }
 .pin.a { background: var(--a); }
 .pin.b { background: var(--b); }
 
+/* Tabs and views */
+.tabs { display: flex; gap: 4px; padding: 8px 14px 0; border-bottom: 1px solid var(--line); }
+.tabs button { font: inherit; font-size: 13.5px; font-weight: 600; color: var(--muted); background: none; border: 0; border-bottom: 2px solid transparent; padding: 8px 10px; cursor: pointer; display: inline-flex; align-items: center; gap: 6px; }
+.tabs button[aria-selected="true"] { color: var(--text); border-bottom-color: var(--accent); }
+.badge { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--b); color: #fff; font-size: 11px; display: inline-grid; place-items: center; }
+.view { flex: 1; display: flex; flex-direction: column; min-height: 0; }
+.ghost.danger { color: var(--err); border-color: #fecaca; }
+body.calls-mode .map-hint, body.calls-mode [data-choose] { display: none; }
+
+/* Phone calls */
+.calls-view { padding: 14px; gap: 12px; }
+.line-status { margin: 0; font-size: 12.5px; line-height: 1.45; color: var(--muted); background: var(--bot); border-radius: 10px; padding: 9px 11px; }
+.line-status.ready { color: #166534; background: #dcfce7; font-weight: 600; }
+.call-form { display: grid; gap: 8px; }
+.call-form label { font-size: 13px; font-weight: 600; }
+.call-row { display: flex; gap: 8px; }
+.call-form input { flex: 1; min-width: 0; font: inherit; font-size: 14.5px; padding: 9px 13px; border: 1px solid var(--line); border-radius: 999px; outline: none; }
+.call-form input:focus { border-color: #9ca3af; }
+.call-form .send { padding: 0 20px; }
+.form-error { margin: 0; color: var(--err); font-size: 12.5px; }
+.call-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; max-height: 30%; overflow-y: auto; flex: none; }
+.call-list .empty { font-size: 12.5px; color: var(--muted); padding: 6px 2px; }
+.call-item { width: 100%; display: grid; grid-template-columns: 18px minmax(0, 1fr) auto auto; gap: 10px; align-items: center; font: inherit; font-size: 13.5px; text-align: left; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; cursor: pointer; }
+.call-item:hover { border-color: #c7cad1; }
+.call-item.selected { border-color: var(--accent); background: #fffbea; }
+.call-item .dir { color: var(--muted); font-weight: 700; }
+.call-item .num { font-variant-numeric: tabular-nums; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.call-item time { font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.pill { font-size: 11.5px; padding: 2px 8px; border-radius: 999px; background: var(--bot); color: var(--muted); white-space: nowrap; max-width: 150px; overflow: hidden; text-overflow: ellipsis; }
+.pill.live { background: #fff7d6; color: #8a6400; font-weight: 600; }
+.pill.done { background: #dcfce7; color: #166534; }
+.call-detail { flex: 1; display: flex; flex-direction: column; min-height: 0; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+.call-detail-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.call-detail-head b { font-size: 14px; }
+.call-detail .messages { padding: 12px; }
+
 @media (max-width: 760px) {
   .layout { grid-template-columns: 1fr; grid-template-rows: 42vh 1fr; }
   .map-wrap { order: -1; }
@@ -119,3 +158,4 @@ button:disabled { opacity: 0.5; cursor: default; }
   .map-hint { top: 10px; left: 10px; right: 10px; max-width: none; }
   .fields .link { display: none; }
 }
+.chip.call-test { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); font-weight: 600; }
