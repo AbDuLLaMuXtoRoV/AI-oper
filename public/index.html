@@ -9,7 +9,7 @@
   </head>
   <body>
     <main class="layout">
-      <section class="chat" aria-label="Conversation with the AI operator">
+      <section class="chat" aria-label="AI operator">
         <header class="chat-header">
           <div>
             <h1 id="company">AI Taxi Operator</h1>
@@ -18,22 +18,67 @@
           <button id="new-order" class="ghost" type="button">New order</button>
         </header>
 
-        <div id="messages" class="messages" aria-live="polite"></div>
+        <nav class="tabs" role="tablist" aria-label="Views">
+          <button type="button" role="tab" id="tab-chat" aria-selected="true" aria-controls="chat-view">Chat</button>
+          <button type="button" role="tab" id="tab-calls" aria-selected="false" aria-controls="calls-view">
+            Phone calls <span class="badge" id="calls-badge" hidden></span>
+          </button>
+        </nav>
 
-        <div class="toolbar">
-          <button id="gps" class="chip" type="button" title="Send your current location as the pickup point">📍 Use my location</button>
-          <button id="call-mode" class="chip" type="button" aria-pressed="false" title="Speak replies aloud and listen for your answer, like a phone call">📞 Call mode</button>
-          <label class="lang">
-            <span class="sr-only">Speech language</span>
-            <select id="lang" title="Language for voice input and spoken replies"></select>
-          </label>
+        <div class="view" id="chat-view" role="tabpanel" aria-labelledby="tab-chat">
+          <div id="messages" class="messages" aria-live="polite"></div>
+
+          <div class="toolbar">
+            <label class="select-chip">
+              <span class="sr-only">Conversation type</span>
+              <select id="conv-type" title="Try the phone version of the AI here in the browser, before the phone line is set up">
+                <option value="chat">Customer chat</option>
+                <option value="phone-out">Phone test: AI calls customer</option>
+                <option value="phone-in">Phone test: customer calls</option>
+              </select>
+            </label>
+            <button id="test-call" class="chip call-test" type="button" title="The AI calls you here: it speaks, listens and answers by voice, like a phone call">☎️ Test call</button>
+            <button id="gps" class="chip" type="button" title="Send your current location as the pickup point">📍 Use my location</button>
+            <button id="call-mode" class="chip" type="button" aria-pressed="false" title="Speak replies aloud and listen for your answer, like a phone call">📞 Call mode</button>
+            <label class="select-chip">
+              <span class="sr-only">Speech language</span>
+              <select id="lang" title="Language for voice input and spoken replies"></select>
+            </label>
+          </div>
+
+          <form id="composer" class="composer">
+            <button id="mic" class="icon-btn" type="button" title="Speak instead of typing" aria-label="Speak">🎤</button>
+            <input id="input" type="text" autocomplete="off" placeholder="Type your message…" aria-label="Message" />
+            <button id="send" class="send" type="submit">Send</button>
+          </form>
         </div>
 
-        <form id="composer" class="composer">
-          <button id="mic" class="icon-btn" type="button" title="Speak instead of typing" aria-label="Speak">🎤</button>
-          <input id="input" type="text" autocomplete="off" placeholder="Type your message…" aria-label="Message" />
-          <button id="send" class="send" type="submit">Send</button>
-        </form>
+        <div class="view calls-view" id="calls-view" role="tabpanel" aria-labelledby="tab-calls" hidden>
+          <p class="line-status" id="line-status">Checking the phone line…</p>
+
+          <form id="call-form" class="call-form">
+            <label for="call-number">Call a customer</label>
+            <div class="call-row">
+              <input id="call-number" type="tel" inputmode="tel" autocomplete="off" placeholder="+998 90 123 45 67" />
+              <button class="send" id="call-btn" type="submit">Call</button>
+            </div>
+            <input id="call-note" type="text" autocomplete="off" placeholder="Note, e.g. asked for a taxi on Telegram (optional)" aria-label="Note" />
+            <p class="form-error" id="call-error" hidden></p>
+          </form>
+
+          <ul class="call-list" id="call-list" aria-label="Recent calls"></ul>
+
+          <div class="call-detail" id="call-detail" hidden>
+            <div class="call-detail-head">
+              <div>
+                <b id="call-title"></b>
+                <p class="subtle" id="call-subtitle"></p>
+              </div>
+              <button type="button" class="ghost danger" id="hangup-btn">Hang up</button>
+            </div>
+            <div class="messages" id="call-transcript" aria-live="polite"></div>
+          </div>
+        </div>
       </section>
 
       <section class="map-wrap" id="map-wrap" aria-label="Map and order details">
@@ -52,6 +97,7 @@
             <li data-field="destination"><span class="dot b">B</span><div><small>Destination</small><b>—</b></div><button type="button" class="link" data-choose="destination">Choose on map</button></li>
             <li data-field="passengers"><span class="dot">👤</span><div><small>Passengers</small><b>—</b></div></li>
             <li data-field="carType"><span class="dot">🚕</span><div><small>Car type</small><b>—</b></div></li>
+            <li data-field="contactPhone"><span class="dot">📞</span><div><small>Customer phone</small><b>—</b></div></li>
           </ul>
           <div id="trip" class="trip" hidden>
             <div class="price-row">

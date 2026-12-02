@@ -3,8 +3,9 @@ import express from "express";
 import { fileURLToPath } from "node:url";
 import { config } from "./src/config.js";
 import { reverseGeocode } from "./src/geo.js";
-import { newSession, runTurn } from "./src/operator.js";
+import { CHANNELS, newSession, openingLines, runTurn } from "./src/operator.js";
 import { publicOrder, updateOrder } from "./src/order.js";
+import { callEvents, hangUpCall, listCalls, phoneStatus, placeCall, registerInbound, startTelephony } from "./src/phone/manager.js";
 
 const app = express();
 app.use(express.json());
@@ -19,7 +20,7 @@ function getSession(id) {
 }
 
 function sessionView(session) {
-  return { order: publicOrder(session.order), usage: session.usage, model: config.model };
+  return { order: publicOrder(session.order), usage: session.usage, model: session.model };
 }
 
 app.get("/api/config", (_req, res) => {
@@ -34,6 +35,18 @@ app.get("/api/config", (_req, res) => {
   });
 });
 
+// Starts a conversation. channel "phone-in" / "phone-out" tests the phone version of the
+// AI in the browser (typed or spoken through the browser), without a phone line.
+app.post("/api/session", (req, res) => {
+  const id = req.body?.sessionId;
+  const channel = req.body?.channel ?? "chat";
+  if (typeof id !== "string" || id.length < 8 || id.length > 64 || !CHANNELS.includes(channel)) {
+    return res.status(400).json({ error: "sessionId and a valid channel are required" });
+  }
+  sessions.set(id, newSession(channel));
+  res.json({ opening: openingLines(channel), model: sessions.get(id).model });
+});
+
 app.post("/api/chat", async (req, res) => {
   const session = getSession(req.body?.sessionId);
   const message = String(req.body?.message ?? "").trim().slice(0, 2000);
@@ -43,7 +56,7 @@ app.post("/api/chat", async (req, res) => {
   session.busy = true;
   try {
     const { reply } = await runTurn(session, message);
-    res.json({ reply, ...sessionView(session) });
+    res.json({ reply: reply || "…", callEnded: session.endCall, ...sessionView(session) });
   } catch (err) {
     console.error(err);
     if (err instanceof Anthropic.AuthenticationError) {
@@ -103,6 +116,44 @@ app.post("/api/reset", (req, res) => {
   if (typeof id === "string") sessions.delete(id);
   res.json({ ok: true });
 });
+
+// ---------- Phone calls (work only on the computer connected to the phone line) ----------
+function phoneRoute(handler) {
+  return async (req, res) => {
+    try {
+      res.json(await handler(req));
+    } catch (err) {
+      res.status(err.status || 500).json({ error: err.message });
+    }
+  };
+}
+
+app.get("/api/phone/status", phoneRoute(() => phoneStatus()));
+app.get("/api/calls", phoneRoute(() => listCalls()));
+app.post("/api/calls", phoneRoute((req) => placeCall(req.body?.number, String(req.body?.note ?? "").slice(0, 300))));
+app.post("/api/calls/:id/hangup", phoneRoute((req) => hangUpCall(req.params.id)));
+
+// Live call updates (status, transcript, order) for the Phone calls screen.
+app.get("/api/calls/events", (req, res) => {
+  res.writeHead(200, { "Content-Type": "text/event-stream", "Cache-Control": "no-cache", Connection: "keep-alive" });
+  const send = (summary) => res.write(`data: ${JSON.stringify(summary)}\n\n`);
+  const ping = setInterval(() => res.write(": ping\n\n"), 25000);
+  callEvents.on("update", send);
+  req.on("close", () => {
+    clearInterval(ping);
+    callEvents.off("update", send);
+  });
+});
+
+// Asterisk's dialplan calls this when someone dials the taxi number and gets back a call id.
+// Only Asterisk on this same computer may use it.
+app.get("/api/calls/inbound", (req, res) => {
+  const ip = req.socket.remoteAddress;
+  if (!["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(ip)) return res.status(403).end();
+  res.type("text/plain").send(registerInbound(req.query.from));
+});
+
+startTelephony();
 
 app.listen(config.port, () => {
   console.log(`AI taxi operator running at http://localhost:${config.port}  (model: ${config.model}, effort: ${config.effort})`);

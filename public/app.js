@@ -3,23 +3,32 @@
 const $ = (id) => document.getElementById(id);
 const els = {
   messages: $("messages"), input: $("input"), send: $("send"), mic: $("mic"), form: $("composer"),
-  gps: $("gps"), callMode: $("call-mode"), lang: $("lang"), newOrder: $("new-order"),
+  gps: $("gps"), callMode: $("call-mode"), lang: $("lang"), newOrder: $("new-order"), convType: $("conv-type"),
   status: $("status"), trip: $("trip"), price: $("price"), tripMeta: $("trip-meta"),
   classes: $("classes"), confirmed: $("confirmed"), cost: $("cost"),
   mapWrap: $("map-wrap"), hint: $("map-hint-text"), hintCancel: $("map-hint-cancel"),
+  tabChat: $("tab-chat"), tabCalls: $("tab-calls"), chatView: $("chat-view"), callsView: $("calls-view"),
+  callsBadge: $("calls-badge"), lineStatus: $("line-status"), callForm: $("call-form"), callNumber: $("call-number"),
+  callNote: $("call-note"), callBtn: $("call-btn"), callError: $("call-error"), callList: $("call-list"),
+  callDetail: $("call-detail"), callTitle: $("call-title"), callSubtitle: $("call-subtitle"),
+  hangupBtn: $("hangup-btn"), callTranscript: $("call-transcript"),
 };
 
 const LANGS = [
   ["en-US", "English"], ["ru-RU", "Русский"], ["uz-UZ", "O‘zbek"], ["kk-KZ", "Қазақ"], ["tr-TR", "Türkçe"],
   ["ar-SA", "العربية"], ["de-DE", "Deutsch"], ["es-ES", "Español"], ["fr-FR", "Français"],
 ];
+const EMPTY_USAGE = { inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, calls: 0, costUsd: 0 };
 
 let cfg = null;
 let sessionId = crypto.randomUUID();
 let busy = false;
+let callEnded = false; // a phone test conversation the AI has hung up
 let callMode = false;
 let lastReply = "";
-let lastOrder = null;
+let activeTab = "chat";
+let chatOrder = { status: "collecting" };
+let chatUsage = EMPTY_USAGE;
 
 // ---------- Map ----------
 const map = L.map("map", { zoomControl: false });
@@ -42,13 +51,14 @@ function drawMap(order) {
     }).addTo(tripLayer);
     points.push(...line.getLatLngs());
   }
+  const editable = activeTab === "chat";
   for (const [key, cls, letter] of [["pickup", "a", "A"], ["destination", "b", "B"]]) {
     const place = order[key];
     if (!place) continue;
-    const marker = L.marker([place.lat, place.lon], { icon: pin(cls, letter), draggable: true, title: "Drag to adjust" })
+    const marker = L.marker([place.lat, place.lon], { icon: pin(cls, letter), draggable: editable, title: editable ? "Drag to adjust" : "" })
       .bindPopup(escapeHtml(place.fullAddress || place.label))
       .addTo(tripLayer);
-    marker.on("dragend", () => pickOnMap(key, marker.getLatLng(), "moved"));
+    if (editable) marker.on("dragend", () => pickOnMap(key, marker.getLatLng(), "moved"));
     points.push(L.latLng(place.lat, place.lon));
   }
   if (points.length === 1) map.setView(points[0], 15);
@@ -67,12 +77,12 @@ function setField(name, value) {
 }
 
 function renderOrder(order) {
-  lastOrder = order;
   const car = order.carType && cfg.carTypes[order.carType];
   setField("pickup", order.pickup?.label);
   setField("destination", order.destination?.label);
   setField("passengers", order.passengers);
   setField("carType", car ? `${car.label} · up to ${car.seats}` : null);
+  setField("contactPhone", order.contactPhone);
 
   els.status.className = `status ${order.status}`;
   els.status.textContent = { collecting: "Collecting details", quoted: "Waiting for confirmation", confirmed: "Confirmed" }[order.status];
@@ -97,7 +107,16 @@ function renderOrder(order) {
   }
 
   els.confirmed.hidden = order.status !== "confirmed";
-  if (order.status === "confirmed") els.confirmed.textContent = `✓ Order ${order.orderId} placed, finding a driver…`;
+  if (order.status === "confirmed") {
+    const d = order.dispatch;
+    els.confirmed.classList.toggle("warn", d?.status === "failed");
+    els.confirmed.textContent =
+      d?.status === "sent"
+        ? `✓ Order ${order.orderId} placed and sent to the dispatch Telegram group`
+        : d?.status === "failed"
+          ? `⚠ Order ${order.orderId} placed, but not sent to Telegram: ${d.error}`
+          : `✓ Order ${order.orderId} placed (Telegram isn't set up, so it went to the order log only)`;
+  }
   drawMap(order);
 }
 
@@ -106,59 +125,74 @@ function renderUsage(usage) {
   els.cost.textContent = `AI cost this conversation: $${usage.costUsd.toFixed(4)} · ${usage.calls} AI calls · ${(tokens / 1000).toFixed(1)}k tokens`;
 }
 
+function showChatOrder(order, usage) {
+  chatOrder = order;
+  if (usage) chatUsage = usage;
+  if (activeTab !== "chat") return;
+  renderOrder(order);
+  renderUsage(chatUsage);
+}
+
 // ---------- Chat ----------
 function escapeHtml(s) {
   return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 }
 
-function addMessage(role, text) {
+function addMessage(role, text, container = els.messages) {
   const div = document.createElement("div");
   div.className = `msg ${role}`;
   if (role === "typing") div.className = "msg assistant typing";
   if (role === "typing") div.innerHTML = "<span></span><span></span><span></span>";
   else div.textContent = text;
-  els.messages.append(div);
-  els.messages.scrollTop = els.messages.scrollHeight;
+  container.append(div);
+  container.scrollTop = container.scrollHeight;
   return div;
 }
 
 function setBusy(value) {
   busy = value;
-  els.send.disabled = value;
-  els.gps.disabled = value;
+  els.send.disabled = value || callEnded;
+  els.gps.disabled = value || callEnded;
+}
+
+function setCallEnded(reason) {
+  callEnded = true;
+  stopListening();
+  addMessage("note", `📞 The AI ended the call (${reason.replace(/_/g, " ")}). Press New order to try again.`);
+  els.input.disabled = true;
+  setBusy(busy);
+}
+
+async function postJson(url, body) {
+  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (res.status === 404) throw new Error("The server is running old code. Restart it (Ctrl+C, then npm start) and refresh this page.");
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
+  return data;
 }
 
 async function send(text) {
   text = text.trim();
-  if (!text || busy) return;
+  if (!text || busy || callEnded) return;
   stopListening();
   addMessage("user", text);
   els.input.value = "";
   setBusy(true);
   const typing = addMessage("typing");
   try {
-    const res = await fetch("/api/chat", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ sessionId, message: text }),
-    });
-    const data = await res.json();
+    const data = await postJson("/api/chat", { sessionId, message: text });
     typing.remove();
-    if (!res.ok) {
-      addMessage("error", data.error || `Error ${res.status}`);
-      return;
-    }
     addMessage("assistant", data.reply);
     lastReply = data.reply;
-    renderOrder(data.order);
-    renderUsage(data.usage);
-    if (callMode) speak(data.reply, () => data.order.status !== "confirmed" && listen());
+    showChatOrder(data.order, data.usage);
+    if (data.callEnded) setCallEnded(data.callEnded);
+    if (callMode) speak(data.reply, () => !callEnded && data.order.status !== "confirmed" && listen());
   } catch (err) {
     typing.remove();
-    addMessage("error", `Couldn't reach the server: ${err.message}`);
+    addMessage("error", err.message.startsWith("Failed to fetch") ? `Couldn't reach the server: ${err.message}` : err.message);
   } finally {
     setBusy(false);
-    els.input.focus();
+    if (!callEnded) els.input.focus();
   }
 }
 
@@ -171,14 +205,6 @@ els.form.addEventListener("submit", (e) => {
 const FIELD_NAMES = { pickup: "pickup point", destination: "destination" };
 const DEFAULT_HINT = els.hint.textContent;
 let pickMode = null; // set by "Choose on map": the next tap on the map sets this field
-
-async function postJson(url, body) {
-  const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-  if (res.status === 404) throw new Error("The server is running old code. Restart it (Ctrl+C, then npm start) and refresh this page.");
-  const data = await res.json();
-  if (!res.ok) throw new Error(data.error || `Error ${res.status}`);
-  return data;
-}
 
 function setPickMode(field) {
   pickMode = field;
@@ -199,6 +225,7 @@ document.addEventListener("keydown", (e) => {
 });
 
 map.on("click", (e) => {
+  if (activeTab !== "chat") return;
   if (pickMode) {
     const field = pickMode;
     setPickMode(null);
@@ -229,9 +256,9 @@ function openPickPopup(latlng) {
 
 /** Saves a map spot as the pickup or destination, then tells the AI about it. */
 async function pickOnMap(field, latlng, how) {
-  if (busy) {
-    if (lastOrder) renderOrder(lastOrder); // put a dragged pin back
-    addMessage("error", "Wait for the operator's reply, then try again.");
+  if (busy || callEnded) {
+    renderOrder(chatOrder); // put a dragged pin back
+    if (busy) addMessage("error", "Wait for the operator's reply, then try again.");
     return;
   }
   setBusy(true);
@@ -239,13 +266,13 @@ async function pickOnMap(field, latlng, how) {
   try {
     data = await postJson("/api/pick", { sessionId, field, lat: latlng.lat, lon: latlng.lng });
   } catch (err) {
-    if (lastOrder) renderOrder(lastOrder);
+    renderOrder(chatOrder);
     addMessage("error", err.message);
     return;
   } finally {
     setBusy(false);
   }
-  renderOrder(data.order);
+  showChatOrder(data.order);
   const name = FIELD_NAMES[field];
   const text =
     how === "gps"
@@ -288,7 +315,7 @@ els.lang.addEventListener("change", () => {
 });
 
 function listen() {
-  if (!Recognition || busy || recognition) return;
+  if (!Recognition || busy || callEnded || recognition) return;
   recognition = new Recognition();
   recognition.lang = els.lang.value;
   recognition.interimResults = true;
@@ -345,33 +372,194 @@ els.callMode.addEventListener("click", () => {
   }
 });
 
-// ---------- Start / reset ----------
-function resetUi() {
+// ---------- Start a conversation ----------
+function resetUi(opening) {
   setPickMode(null);
   map.closePopup();
   els.messages.innerHTML = "";
-  lastReply = cfg.greeting;
-  addMessage("assistant", cfg.greeting);
-  renderOrder({ status: "collecting" });
-  renderUsage({ inputTokens: 0, outputTokens: 0, cacheReadTokens: 0, cacheWriteTokens: 0, calls: 0, costUsd: 0 });
+  callEnded = false;
+  els.input.disabled = false;
+  setBusy(false);
+  for (const line of opening) addMessage("assistant", line);
+  lastReply = opening.join(" ");
+  showChatOrder({ status: "collecting" }, EMPTY_USAGE);
   if (cfg.mapCenter) map.setView(cfg.mapCenter, cfg.mapZoom);
   else map.setView([25, 10], 2);
 }
 
-els.newOrder.addEventListener("click", async () => {
+async function startConversation() {
   stopListening();
   window.speechSynthesis?.cancel();
-  await fetch("/api/reset", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ sessionId }) });
+  const previous = sessionId;
   sessionId = crypto.randomUUID();
-  resetUi();
+  postJson("/api/reset", { sessionId: previous }).catch(() => {});
+  try {
+    const { opening, model } = await postJson("/api/session", { sessionId, channel: els.convType.value });
+    $("model-line").textContent = `Powered by ${model}`;
+    resetUi(opening);
+  } catch (err) {
+    resetUi([cfg.greeting]);
+    addMessage("error", err.message);
+  }
   if (callMode) speak(lastReply, listen);
+}
+
+els.newOrder.addEventListener("click", startConversation);
+els.convType.addEventListener("change", startConversation);
+
+// "Test call": the phone version of the AI calls you here in the browser and you talk
+// hands-free, using the browser's own speech (no phone line or speech account needed).
+$("test-call").addEventListener("click", () => {
+  els.convType.value = "phone-out";
+  callMode = true;
+  els.callMode.setAttribute("aria-pressed", "true");
+  startConversation();
 });
+
+// ---------- Tabs ----------
+function showTab(tab) {
+  activeTab = tab;
+  els.chatView.hidden = tab !== "chat";
+  els.callsView.hidden = tab !== "calls";
+  els.tabChat.setAttribute("aria-selected", String(tab === "chat"));
+  els.tabCalls.setAttribute("aria-selected", String(tab === "calls"));
+  els.newOrder.hidden = tab !== "chat";
+  document.body.classList.toggle("calls-mode", tab === "calls");
+  setPickMode(null);
+  map.closePopup();
+  if (tab === "chat") {
+    renderOrder(chatOrder);
+    renderUsage(chatUsage);
+  } else {
+    refreshLineStatus();
+    renderCalls();
+  }
+}
+els.tabChat.addEventListener("click", () => showTab("chat"));
+els.tabCalls.addEventListener("click", () => showTab("calls"));
+
+// ---------- Phone calls ----------
+const calls = new Map(); // id -> latest summary from the server
+let selectedCallId = null;
+let lineReady = false;
+
+const STATUS_LABELS = { dialing: "Dialing", ringing: "Ringing", connecting: "Connecting", "in-progress": "On call" };
+const callLabel = (c) => STATUS_LABELS[c.status] ?? (c.endReason ? c.endReason[0].toUpperCase() + c.endReason.slice(1) : "Ended");
+const timeOf = (iso) => new Date(iso).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+
+async function refreshLineStatus() {
+  let s;
+  try {
+    s = await (await fetch("/api/phone/status")).json();
+  } catch {
+    s = { enabled: false };
+  }
+  lineReady = s.enabled && s.asterisk && s.speech;
+  els.lineStatus.className = `line-status ${lineReady ? "ready" : ""}`;
+  els.lineStatus.textContent = !s.enabled
+    ? "The phone line isn't connected to this computer. It works on the computer plugged into the Uztelecom line (see deploy/PHONE-SETUP.md). To try the phone conversation now, use a Phone test in the Chat tab."
+    : !s.asterisk
+      ? `Not connected to Asterisk: ${s.asteriskProblem ?? "connecting…"}`
+      : !s.speech
+        ? "Speech isn't set up: add AZURE_SPEECH_KEY and AZURE_SPEECH_REGION to .env and restart."
+        : `Phone line ready${s.callerId ? ` · calls come from ${s.callerId}` : ""}`;
+  els.callBtn.disabled = !lineReady;
+}
+
+function renderCalls() {
+  const active = [...calls.values()].filter((c) => c.status !== "ended").length;
+  els.callsBadge.hidden = !active;
+  els.callsBadge.textContent = active;
+  if (activeTab !== "calls") return;
+
+  const list = [...calls.values()].sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  els.callList.innerHTML = list.length
+    ? ""
+    : `<li class="empty">No calls yet. Calls you start here and calls to the taxi number appear in this list.</li>`;
+  for (const c of list) {
+    const li = document.createElement("li");
+    const state = c.status === "ended" ? (c.order.status === "confirmed" ? "done" : "ended") : "live";
+    li.innerHTML = `<button type="button" class="call-item ${c.id === selectedCallId ? "selected" : ""}">
+      <span class="dir" title="${c.direction === "in" ? "Incoming" : "Outgoing"}">${c.direction === "in" ? "↙" : "↗"}</span>
+      <span class="num">${escapeHtml(c.number)}</span>
+      <span class="pill ${state}">${escapeHtml(callLabel(c))}</span>
+      <time>${timeOf(c.startedAt)}</time>
+    </button>`;
+    li.querySelector("button").addEventListener("click", () => {
+      selectedCallId = c.id;
+      renderCalls();
+    });
+    els.callList.append(li);
+  }
+
+  const call = calls.get(selectedCallId);
+  els.callDetail.hidden = !call;
+  if (!call) {
+    renderOrder({ status: "collecting" });
+    renderUsage(EMPTY_USAGE);
+    return;
+  }
+  els.callTitle.textContent = `${call.direction === "in" ? "Incoming call from" : "Call to"} ${call.number}`;
+  els.callSubtitle.textContent = [callLabel(call), call.note].filter(Boolean).join(" · ");
+  els.hangupBtn.hidden = call.status === "ended";
+  els.callTranscript.innerHTML = "";
+  if (!call.transcript.length) addMessage("note", call.status === "ended" ? "Nobody spoke on this call." : "Waiting for the customer to answer…", els.callTranscript);
+  for (const t of call.transcript) addMessage(t.who === "ai" ? "assistant" : "user", t.text, els.callTranscript);
+  renderOrder(call.order);
+  renderUsage(call.usage);
+}
+
+els.callForm.addEventListener("submit", async (e) => {
+  e.preventDefault();
+  els.callError.hidden = true;
+  els.callBtn.disabled = true;
+  try {
+    const call = await postJson("/api/calls", { number: els.callNumber.value, note: els.callNote.value });
+    calls.set(call.id, call);
+    selectedCallId = call.id;
+    els.callNumber.value = "";
+    els.callNote.value = "";
+    renderCalls();
+  } catch (err) {
+    els.callError.textContent = err.message;
+    els.callError.hidden = false;
+  } finally {
+    els.callBtn.disabled = !lineReady;
+  }
+});
+
+els.hangupBtn.addEventListener("click", async () => {
+  if (!selectedCallId) return;
+  try {
+    await postJson(`/api/calls/${selectedCallId}/hangup`, {});
+  } catch (err) {
+    els.callError.textContent = err.message;
+    els.callError.hidden = false;
+  }
+});
+
+function followCalls() {
+  fetch("/api/calls")
+    .then((r) => r.json())
+    .then((list) => {
+      for (const c of list) calls.set(c.id, c);
+      renderCalls();
+    })
+    .catch(() => {});
+  const stream = new EventSource("/api/calls/events");
+  stream.onmessage = (e) => {
+    const call = JSON.parse(e.data);
+    calls.set(call.id, call);
+    if (call.direction === "in" && !selectedCallId) selectedCallId = call.id;
+    renderCalls();
+  };
+}
 
 (async () => {
   cfg = await (await fetch("/api/config")).json();
   document.title = `${cfg.company} · AI Operator`;
   $("company").textContent = `${cfg.company} · AI Operator`;
-  $("model-line").textContent = `Powered by ${cfg.model}`;
-  resetUi();
+  await startConversation();
+  followCalls();
   els.input.focus();
 })();

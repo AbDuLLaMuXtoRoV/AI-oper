@@ -1,48 +1,71 @@
 {
-  "company": "City Taxi",
-  "serviceArea": "",
-  "countryCodes": "",
-  "mapCenter": null,
-  "mapZoom": 12,
-  "greeting": "Hello! This is City Taxi. Where should we pick you up?",
-  "currency": "USD",
-  "roundTo": 0.1,
+  "_note": "The tariffs below are EXAMPLE prices in so'm. Replace them with your real prices.",
+  "company": "Dunyo Taxi",
+  "serviceArea": "Buxoro",
+  "countryCodes": "uz",
+  "mapCenter": [39.7747, 64.4286],
+  "mapZoom": 13,
+  "greeting": "Assalomu alaykum! Dunyo Taxi. Qayerdan olib ketaylik? / Здравствуйте! Откуда вас забрать?",
+  "currency": "UZS",
+  "locale": "uz-UZ",
+  "roundTo": 500,
   "carTypes": {
     "economy": {
       "label": "Economy",
       "description": "affordable everyday sedan",
       "seats": 4,
-      "base": 2.0,
-      "perKm": 0.8,
-      "perMin": 0.2,
-      "minimum": 5.0
+      "base": 4000,
+      "perKm": 1800,
+      "perMin": 300,
+      "minimum": 10000
     },
     "comfort": {
       "label": "Comfort",
       "description": "newer, roomier sedan with more legroom",
       "seats": 4,
-      "base": 3.0,
-      "perKm": 1.05,
-      "perMin": 0.25,
-      "minimum": 7.0
+      "base": 6000,
+      "perKm": 2400,
+      "perMin": 400,
+      "minimum": 14000
     },
     "business": {
       "label": "Business",
       "description": "premium car with a top-rated driver",
       "seats": 3,
-      "base": 5.0,
-      "perKm": 1.8,
-      "perMin": 0.4,
-      "minimum": 12.0
+      "base": 12000,
+      "perKm": 4500,
+      "perMin": 700,
+      "minimum": 30000
     },
     "minivan": {
       "label": "Minivan",
       "description": "for groups and lots of luggage",
       "seats": 7,
-      "base": 4.0,
-      "perKm": 1.3,
-      "perMin": 0.3,
-      "minimum": 9.0
+      "base": 8000,
+      "perKm": 3000,
+      "perMin": 500,
+      "minimum": 20000
     }
+  },
+  "phone": {
+    "languages": ["uz-UZ", "ru-RU"],
+    "voices": { "uz-UZ": "uz-UZ-MadinaNeural", "ru-RU": "ru-RU-SvetlanaNeural" },
+    "inboundGreeting": [
+      "Assalomu alaykum! Dunyo Taxi avtomatik operatori. Qayerdan olib ketaylik?",
+      "Здравствуйте! Откуда вас забрать?"
+    ],
+    "outboundGreeting": [
+      "Assalomu alaykum! Bu Dunyo Taxi avtomatik operatori, taksi so'rovingiz bo'yicha qo'ng'iroq qilyapman. Qayerdan olib ketaylik?",
+      "Здравствуйте! Это автоматический оператор Dunyo Taxi по вашей заявке. Откуда вас забрать?"
+    ],
+    "phrases": {
+      "wait": { "uz-UZ": "Bir daqiqa.", "ru-RU": "Секунду." },
+      "repeat": { "uz-UZ": "Kechirasiz, qaytadan ayta olasizmi?", "ru-RU": "Извините, повторите, пожалуйста." },
+      "stillThere": { "uz-UZ": "Eshityapsizmi?", "ru-RU": "Вы меня слышите?" },
+      "goodbye": { "uz-UZ": "Xayr, yaxshi kun tilaymiz!", "ru-RU": "До свидания, хорошего дня!" },
+      "error": { "uz-UZ": "Kechirasiz, texnik nosozlik. Iltimos, keyinroq qo'ng'iroq qiling.", "ru-RU": "Извините, техническая ошибка. Пожалуйста, перезвоните позже." }
+    },
+    "silenceSeconds": 12,
+    "maxCallMinutes": 6
   }
 }
